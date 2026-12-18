@@ -42,7 +42,7 @@ def launcher_running(pid):
 class Status:
     def __init__(self):
         self.notification_id = None
-        self.command = shutil.which('notify-send') if os.environ.get('ELOQUENT_NOTIFY', '1') != '0' else None
+        self.command = shutil.which('notify-send') if os.environ.get('ELOQUENT_NOTIFY', '0') != '0' else None
 
     def show(self, text, expiry=2500):
         if self.command is None:

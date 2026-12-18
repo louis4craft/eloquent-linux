@@ -31,7 +31,7 @@ sudo apt install python3-xlib xdotool xclip gcc binutils libnotify-bin
 bash install.sh --x11-hotkey --launch
 ```
 
-Keep Eloquent's own Windows push-to-talk shortcut set to **Left Ctrl**. On X11, hold left Ctrl alone while focused on a text field in a Linux application, speak, and release it. Eloquent performs the speech recognition and optional text polishing. The bridge forwards the hotkey and pastes the resulting dictation into the original Linux window. If `notify-send` is available, Linux notifications indicate recording and processing.
+Keep Eloquent's own Windows push-to-talk shortcut set to **Left Ctrl**. On X11, hold left Ctrl alone while focused on a text field in a Linux application, speak, and release it. Eloquent performs the speech recognition and optional text polishing. The bridge forwards the hotkey and pastes the resulting dictation into the original Linux window. Linux recording notifications are disabled by default.
 
 Alternatively, download just the script first:
 
@@ -64,7 +64,7 @@ Left Ctrl is the default Linux hotkey. To avoid conflicts with Ctrl-based shortc
 ELOQUENT_HOTKEY=F9 ~/.local/bin/eloquent-linux
 ```
 
-Disable the bridge for one launch with `ELOQUENT_X11_HOTKEY=0`, or disable its desktop notifications with `ELOQUENT_NOTIFY=0`. The bridge runs only on X11. Its status log is stored in `logs/x11-hotkey.log` under the application data directory. As a workaround for Wine's Windows keyboard hooks, the bridge uses Eloquent's local history format and may need adjustments if Google changes that format.
+Disable the bridge for one launch with `ELOQUENT_X11_HOTKEY=0`, or enable optional desktop notifications with `ELOQUENT_NOTIFY=1`. The bridge runs only on X11. Its status log is stored in `logs/x11-hotkey.log` under the application data directory. As a workaround for Wine's Windows keyboard hooks, the bridge uses Eloquent's local history format and may need adjustments if Google changes that format.
 
 ## Update
 
