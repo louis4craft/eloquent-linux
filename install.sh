@@ -12,13 +12,14 @@ readonly compiler_sha256='4432bbd1a390874f3f0a503d45cc48d346abc3a8c0213c289f4b61
 
 usage() {
     cat <<'HELP'
-Usage: bash install.sh [--launch]
+Usage: bash install.sh [--launch] [--x11-hotkey]
 
 Installs the original Google AI Edge Eloquent Windows application for the
 current Linux user. No root privileges or Windows installation are needed.
 
 Options:
   --launch              Launch Eloquent immediately after installation.
+  --x11-hotkey          Install the optional X11 global dictation bridge.
   --help                Show this help.
 
 Environment overrides:
@@ -31,19 +32,29 @@ HELP
 
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 launch=false
-case "${1:-}" in
-    '') ;;
-    --help|-h) usage; exit 0 ;;
-    --launch) launch=true ;;
-    *) usage >&2; exit 2 ;;
-esac
-[[ $# -le 1 ]] || { usage >&2; exit 2; }
+hotkey=false
+for option in "$@"; do
+    case "$option" in
+        --help|-h) usage; exit 0 ;;
+        --launch) launch=true ;;
+        --x11-hotkey) hotkey=true ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
 [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || fail 'Linux x86_64 is required.'
 [[ "$EUID" -ne 0 ]] || fail 'Run this installer as your regular user, without sudo.'
 
 for tool in curl sha256sum tar python3 flock realpath; do
     command -v "$tool" >/dev/null || fail "Missing dependency: $tool"
 done
+if [[ "$hotkey" == true ]]; then
+    script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    [[ -f "$script_dir/hotkey/eloquent-x11.py" && -f "$script_dir/hotkey/wine-key-relay.c" ]] || fail 'Clone the full repository to install the X11 hotkey bridge.'
+    for tool in gcc objcopy ld xdotool xclip; do
+        command -v "$tool" >/dev/null || fail "Missing X11 hotkey dependency: $tool"
+    done
+    python3 -c 'import Xlib' 2>/dev/null || fail 'Install the Python Xlib package (python3-xlib) to use the X11 hotkey bridge.'
+fi
 if command -v 7zz >/dev/null; then
     extractor=7zz
 elif command -v 7z >/dev/null; then
@@ -130,6 +141,21 @@ fi
 proton="$(realpath "$proton")"
 printf 'Using Proton: %s\n' "$proton"
 
+if [[ "$hotkey" == true ]]; then
+    printf 'Building the X11 keyboard relay…\n'
+    proton_root="$(dirname "$proton")"
+    wine_dlls="$proton_root/files/lib/wine/x86_64-windows"
+    [[ -f "$wine_dlls/kernel32.dll" && -f "$wine_dlls/user32.dll" ]] || fail 'This Proton build does not provide the Windows DLLs required to build the relay.'
+    mkdir "$stage/hotkey"
+    gcc -c -Wall -Wextra -Wno-main -mabi=ms -mno-red-zone -ffreestanding -fno-stack-protector \
+        -fno-asynchronous-unwind-tables -fno-ident -fno-pic -fno-pie -O2 \
+        -o "$stage/relay.elf.o" "$script_dir/hotkey/wine-key-relay.c"
+    objcopy -O pe-x86-64 "$stage/relay.elf.o" "$stage/relay.o"
+    ld -mi386pep --subsystem console --entry main -o "$stage/hotkey/wine-key-relay.exe" \
+        "$stage/relay.o" "$wine_dlls/kernel32.dll" "$wine_dlls/user32.dll"
+    install -m 0755 "$script_dir/hotkey/eloquent-x11.py" "$stage/hotkey/eloquent-x11.py"
+fi
+
 printf 'Downloading Google AI Edge Eloquent from Google…\n'
 download "$google_url" "$stage/eloquent_win.exe"
 read -r installer_sha _ < <(sha256sum "$stage/eloquent_win.exe")
@@ -181,13 +207,31 @@ if [[ "${ELOQUENT_DEBUG:-0}" == 1 ]]; then
     export PROTON_LOG=1 PROTON_LOG_DIR="$base/logs"
 fi
 cd "$app_dir"
-exec "$proton" run "$app_dir/eloquent_prod.exe" "$@"
+if [[ -f "$base/hotkey/eloquent-x11.py" && "${ELOQUENT_X11_HOTKEY:-1}" != 0 && "${XDG_SESSION_TYPE:-x11}" == x11 && -n "${DISPLAY:-}" ]]; then
+    mkdir -p "$base/logs"
+    "$proton" run "$app_dir/eloquent_prod.exe" "$@" &
+    app_pid=$!
+    python3 "$base/hotkey/eloquent-x11.py" --compatdata "$base/compatdata" \
+        --proton "$proton" --relay "$base/hotkey/wine-key-relay.exe" \
+        --launcher-pid "$app_pid" --key "${ELOQUENT_HOTKEY:-Control_L}" \
+        >> "$base/logs/x11-hotkey.log" 2>&1 &
+    bridge_pid=$!
+    trap 'kill "$bridge_pid" 2>/dev/null || true' EXIT
+    wait "$app_pid"
+else
+    exec "$proton" run "$app_dir/eloquent_prod.exe" "$@"
+fi
 LAUNCHER
 install -m 0755 "$stage/launch.sh" "$stage/launcher-ready"
 # Publish the new application only after extraction and checks have succeeded.
 mv -f -- "$stage/proton-path" "$data_dir/proton-path"
 mv -f -- "$stage/steam-path" "$data_dir/steam-path"
 mv -f -- "$stage/launcher-ready" "$launcher"
+if [[ "$hotkey" == true ]]; then
+    mkdir -p "$data_dir/hotkey"
+    mv -f -- "$stage/hotkey/eloquent-x11.py" "$data_dir/hotkey/eloquent-x11.py"
+    mv -f -- "$stage/hotkey/wine-key-relay.exe" "$data_dir/hotkey/wine-key-relay.exe"
+fi
 ln -s -- "$release_dir" "$stage/current"
 mv -Tf -- "$stage/current" "$data_dir/current"
 ln -sfn -- "$launcher" "$command_path"
@@ -215,6 +259,9 @@ mv -f -- "$stage/eloquent-linux.desktop" "$data_home/applications/eloquent-linux
 printf '\nInstalled Eloquent %s.\n' "${version#app-}"
 printf 'Launch from the applications menu or run: %s\n' "$command_path"
 printf 'Application data and models: %s\n' "$data_dir/compatdata"
+if [[ "$hotkey" == true ]]; then
+    printf 'X11 hotkey bridge installed. Hold left Ctrl alone to dictate into other Linux apps.\n'
+fi
 if [[ "$launch" == true ]]; then
     rm -rf -- "$stage"
     trap - EXIT

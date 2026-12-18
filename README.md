@@ -4,7 +4,7 @@ Run the original [Google AI Edge Eloquent](https://developers.google.com/edge/el
 
 This community compatibility wrapper downloads the application directly from Google, extracts the installer, and applies the Direct3D shader compiler workaround. Eloquent itself is unchanged.
 
-> **Experimental:** the initial setup was tested on Linux Mint 22.3 (Cinnamon/X11, x86_64), with Google Eloquent 1.7.0.12 and GE-Proton 11-11. The application window launched and the Microsoft shader compiler removed the rendering errors observed with Wine's compiler. Local speech recognition, text polishing, and system-wide dictation shortcuts still need end-to-end testing. Other Linux distributions and hardware have not been verified.
+> **Experimental:** tested on Linux Mint 22.3 (Cinnamon/X11, x86_64), with Google Eloquent 1.7.0.12 and GE-Proton 11-11. The Microsoft shader compiler resolved rendering errors, Eloquent downloaded and used its local speech model, and the optional X11 bridge successfully inserted dictated text into a native Linux test field. Other desktop environments, Wayland, advanced voice editing and NPU acceleration have not been verified.
 
 ## Install
 
@@ -24,6 +24,15 @@ cd eloquent-linux
 bash install.sh --launch
 ```
 
+For global push-to-talk dictation in native Linux applications, install the optional X11 bridge as well:
+
+```bash
+sudo apt install python3-xlib xdotool xclip gcc binutils libnotify-bin
+bash install.sh --x11-hotkey --launch
+```
+
+Keep Eloquent's own Windows push-to-talk shortcut set to **Left Ctrl**. On X11, hold left Ctrl alone while focused on a text field in a Linux application, speak, and release it. Eloquent performs the speech recognition and optional text polishing. The bridge forwards the hotkey and pastes the resulting dictation into the original Linux window. If `notify-send` is available, Linux notifications indicate recording and processing.
+
 Alternatively, download just the script first:
 
 ```bash
@@ -42,6 +51,18 @@ Choose **Eloquent (Linux)** from your application menu or run:
 ```
 
 The installer also accepts `--launch` for immediate startup. Without that flag it installs the launcher and exits.
+
+### X11 hotkey configuration
+
+The optional bridge starts alongside Eloquent and stops when the app exits. It polls the X11 state of the configured key and checks whether another key is held to avoid triggering ordinary shortcuts. It reads only the new dictation from Eloquent's local history database for insertion into the original window. It does not record keyboard text or send anything over the network. The original Eloquent app remains responsible for model execution.
+
+Left Ctrl is the default Linux hotkey. To avoid conflicts with Ctrl-based shortcuts, choose another single key, such as F9. The bridge still maps it to the original app's Left Ctrl shortcut:
+
+```bash
+ELOQUENT_HOTKEY=F9 ~/.local/bin/eloquent-linux
+```
+
+Disable the bridge for one launch with `ELOQUENT_X11_HOTKEY=0`, or disable its desktop notifications with `ELOQUENT_NOTIFY=0`. The bridge runs only on X11. Its status log is stored in `logs/x11-hotkey.log` under the application data directory. As a workaround for Wine's Windows keyboard hooks, the bridge uses Eloquent's local history format and may need adjustments if Google changes that format.
 
 ## Update
 
