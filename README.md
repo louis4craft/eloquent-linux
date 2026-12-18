@@ -44,7 +44,9 @@ The installer requires no `sudo`. It reuses GE-Proton 11-11 if it finds an exist
 
 ## Launch
 
-Choose **Eloquent (Linux)** from your application menu or run:
+Press the Super (Windows) key to open your desktop's application menu and search for **Eloquent** or **Google AI Edge Eloquent**. The installer extracts the original icon from Google's installer and creates the application-menu entry for you. On X11, when `wmctrl` is installed, selecting it again brings the existing Eloquent window forward.
+
+Alternatively, run:
 
 ```bash
 ~/.local/bin/eloquent-linux
@@ -92,7 +94,7 @@ By default, the installer uses these locations:
 
 | Path | Contents |
 | --- | --- |
-| `~/.local/share/eloquent-linux/` | Application, Proton runtime if downloaded, Windows prefix, settings, and models |
+| `~/.local/share/eloquent-linux/` | Application, original icon, Proton runtime if downloaded, Windows prefix, settings, and models |
 | `~/.local/bin/eloquent-linux` | Launcher |
 | `~/.local/share/applications/eloquent-linux.desktop` | Application-menu entry |
 

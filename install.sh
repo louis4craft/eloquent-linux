@@ -198,6 +198,19 @@ if [[ ! -x "$proton" || ! -f "$app_dir/eloquent_prod.exe" ]]; then
     exit 1
 fi
 
+# Selecting the menu entry again should bring the existing Eloquent window forward.
+if [[ "${XDG_SESSION_TYPE:-x11}" == x11 && -d "$base/compatdata/pfx" ]] && command -v wmctrl >/dev/null; then
+    current_prefix="$(realpath "$base/compatdata/pfx")"
+    while read -r window_id desktop pid host title; do
+        if [[ "$pid" =~ ^[0-9]+$ && "$title" == Eloquent && -r "/proc/$pid/comm" ]] && [[ "$(cat "/proc/$pid/comm" 2>/dev/null)" == eloquent_prod.e ]]; then
+            process_prefix="$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n 's/^WINEPREFIX=//p')" || continue
+            if [[ -n "$process_prefix" && "$(realpath "$process_prefix" 2>/dev/null)" == "$current_prefix" ]]; then
+                wmctrl -ia "$window_id" && exit 0
+            fi
+        fi
+    done < <(wmctrl -lp)
+fi
+
 export STEAM_COMPAT_DATA_PATH="$base/compatdata"
 export STEAM_COMPAT_CLIENT_INSTALL_PATH="$steam_dir"
 export SteamAppId=0 SteamGameId=0
@@ -243,18 +256,36 @@ desktop_exec="${desktop_exec//\"/\\\"}"
 desktop_exec="${desktop_exec//\$/\\\$}"
 desktop_exec="${desktop_exec//\`/\\\`}"
 desktop_exec="${desktop_exec//%/%%}"
+
+# Use the original icon from Google's installer without redistributing the asset.
+original_icon="$release_dir/data/eloquent_prod.assets/logo-icon-only.png"
+desktop_icon='audio-input-microphone'
+if [[ -f "$original_icon" ]]; then
+    install -m 0644 "$original_icon" "$stage/eloquent.png"
+    mv -f -- "$stage/eloquent.png" "$data_dir/eloquent.png"
+    desktop_icon="${data_dir//\\/\\\\}/eloquent.png"
+else
+    printf 'Original Eloquent icon was not found; using the microphone icon.\n' >&2
+fi
+
 cat > "$stage/eloquent-linux.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=Eloquent (Linux)
-Comment=Google AI Edge Eloquent running through Proton
+Name=Google AI Edge Eloquent
+Comment=Local AI speech recognition and dictation
+Comment[de]=Lokale KI-Spracherkennung und Diktat
 Exec="$desktop_exec"
-Icon=audio-input-microphone
+Icon=$desktop_icon
 Terminal=false
 Categories=Utility;
+Keywords=Eloquent;Dictation;Speech;Voice;AI;
+Keywords[de]=Eloquent;Diktat;Sprache;Spracherkennung;KI;
 StartupNotify=true
 DESKTOP
 mv -f -- "$stage/eloquent-linux.desktop" "$data_home/applications/eloquent-linux.desktop"
+if command -v update-desktop-database >/dev/null; then
+    update-desktop-database "$data_home/applications" || true
+fi
 
 printf '\nInstalled Eloquent %s.\n' "${version#app-}"
 printf 'Launch from the applications menu or run: %s\n' "$command_path"
